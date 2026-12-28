@@ -1,0 +1,41 @@
+name: build
+on: [push, workflow_dispatch]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Find project
+        id: project
+        run: |
+          for i in 1 2 3; do
+            find . -name build.gradle -not -path './.git/*' | grep -q . && break
+            find . -name '*.zip' -not -path './.git/*' | sort -V | while read -r z; do
+              unzip -oq "$z" -d "${z%.zip}_ochilgan"
+            done
+          done
+          file=$(find . -name build.gradle -not -path './.git/*' | head -1)
+          [ -n "$file" ] || { ls -R; exit 1; }
+          echo "dir=$(dirname "$file")" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.12'
+
+      - name: Build JAR
+        working-directory: ${{ steps.project.outputs.dir }}
+        run: |
+          gradle build --no-daemon > log.txt 2>&1 || { grep -A3 -E "error:|What went wrong" log.txt | head -40; exit 1; }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ANJIR_VISUAL
+          path: ${{ steps.project.outputs.dir }}/build/libs/*.jar
+          if-no-files-found: error
